@@ -1,0 +1,431 @@
+const comparisonPoints = {
+  funabashi: {
+    label: "船橋市",
+    shortLabel: "船橋",
+    municipalityCode: "12204",
+    prefectureCode: "12",
+    prefectureName: "千葉県",
+    description: "船橋市役所を中心に、都市部での高校選択肢を確認します。",
+    lat: 35.6947,
+    lng: 139.9826,
+    color: "#0aa35a",
+  },
+  teshio: {
+    label: "天塩町",
+    shortLabel: "天塩",
+    municipalityCode: "01487",
+    prefectureCode: "01",
+    prefectureName: "北海道",
+    description: "天塩町役場を中心に、広域分散地域での高校選択肢を確認します。",
+    lat: 44.8886,
+    lng: 141.7457,
+    color: "#d98245",
+  },
+  tsukuba: {
+    label: "つくば市",
+    shortLabel: "つくば",
+    municipalityCode: "08220",
+    prefectureCode: "08",
+    prefectureName: "茨城県",
+    description: "つくば市役所付近を中心に、研究学園都市周辺の高校選択肢を確認します。",
+    lat: 36.0835,
+    lng: 140.0764,
+    color: "#457b9d",
+  },
+  kashiwa: {
+    label: "柏市",
+    shortLabel: "柏",
+    municipalityCode: "12217",
+    prefectureCode: "12",
+    prefectureName: "千葉県",
+    description: "柏市役所付近を中心に、千葉県北西部での高校選択肢を確認します。",
+    lat: 35.8676,
+    lng: 139.9758,
+    color: "#8a5fbf",
+  },
+};
+
+const chartRanks = Array.from({ length: 20 }, (_, index) => index + 1);
+const fixedZoom = 9;
+
+const state = {
+  pointKey: "funabashi",
+  choiceCount: 10,
+  showOutside: true,
+  schools: [],
+  markerLayer: L.layerGroup(),
+  radiusCircle: null,
+  centerMarker: null,
+};
+
+const map = L.map("map", {
+  zoomControl: true,
+  preferCanvas: true,
+}).setView([comparisonPoints.funabashi.lat, comparisonPoints.funabashi.lng], fixedZoom);
+
+L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  maxZoom: 19,
+  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+}).addTo(map);
+
+state.markerLayer.addTo(map);
+
+function activePoint() {
+  return comparisonPoints[state.pointKey];
+}
+
+function comparisonEntries() {
+  return Object.entries(comparisonPoints);
+}
+
+function schoolName(properties) {
+  return properties.P29_005 || properties.name || properties["学校名"] || "名称不明";
+}
+
+function schoolAddress(properties) {
+  return properties.P29_006 || properties.address || properties["住所"] || "";
+}
+
+function normalizeFeature(feature) {
+  if (!feature.geometry || feature.geometry.type !== "Point") return null;
+  const [lng, lat] = feature.geometry.coordinates || [];
+  if (!Number.isFinite(lng) || !Number.isFinite(lat)) return null;
+  const properties = feature.properties || {};
+  const municipalityCode = String(properties.P29_001 || "");
+  return {
+    id: `${municipalityCode}-${schoolName(properties)}-${lat}-${lng}`,
+    name: schoolName(properties),
+    address: schoolAddress(properties),
+    municipalityCode,
+    prefectureCode: municipalityCode.slice(0, 2),
+    latlng: L.latLng(lat, lng),
+    properties,
+  };
+}
+
+async function loadGeoJson() {
+  let geojson = window.ALL_HIGHSCHOOL_GEOJSON;
+  if (!geojson) {
+    const response = await fetch("../all_highschool.geojson");
+    if (!response.ok) throw new Error("all_highschool.geojson を読み込めませんでした");
+    geojson = await response.json();
+  }
+  state.schools = (geojson.features || []).map(normalizeFeature).filter(Boolean);
+  document.querySelector("#nationalTotal").textContent = state.schools.length.toLocaleString("ja-JP");
+}
+
+function distanceFromPoint(school, pointKey) {
+  const point = comparisonPoints[pointKey];
+  return L.latLng(point.lat, point.lng).distanceTo(school.latlng) / 1000;
+}
+
+function schoolsForPoint(pointKey) {
+  return state.schools
+    .map((school) => ({ ...school, distance: distanceFromPoint(school, pointKey) }))
+    .sort((a, b) => a.distance - b.distance);
+}
+
+function rankedSchoolsForPoint(pointKey) {
+  return schoolsForPoint(pointKey).map((school, index) => ({
+    ...school,
+    rank: index + 1,
+  }));
+}
+
+function selectedSchoolsForPoint(pointKey, count = state.choiceCount) {
+  return rankedSchoolsForPoint(pointKey).slice(0, count);
+}
+
+function distanceToChoiceCount(pointKey, count = state.choiceCount) {
+  const selected = selectedSchoolsForPoint(pointKey, count);
+  return selected[selected.length - 1]?.distance ?? null;
+}
+
+function renderPointSwitch() {
+  const container = document.querySelector("#pointSwitch");
+  container.innerHTML = "";
+  for (const [key, point] of comparisonEntries()) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.point = key;
+    button.textContent = point.shortLabel;
+    button.classList.toggle("active", key === state.pointKey);
+    button.addEventListener("click", () => {
+      state.pointKey = key;
+      render();
+    });
+    container.appendChild(button);
+  }
+}
+
+function updateCircle() {
+  const point = activePoint();
+  const choiceDistance = distanceToChoiceCount(state.pointKey);
+  if (state.radiusCircle) state.radiusCircle.removeFrom(map);
+  if (Number.isFinite(choiceDistance)) {
+    state.radiusCircle = L.circle([point.lat, point.lng], {
+      radius: choiceDistance * 1000,
+      color: point.color,
+      fillColor: point.color,
+      fillOpacity: 0.08,
+      weight: 3,
+    }).addTo(map);
+  }
+
+  if (state.centerMarker) state.centerMarker.removeFrom(map);
+  state.centerMarker = L.circleMarker([point.lat, point.lng], {
+    radius: 8,
+    color: "#ffffff",
+    fillColor: point.color,
+    fillOpacity: 1,
+    weight: 2,
+  })
+    .bindPopup(`${point.label}の中心点`)
+    .addTo(map);
+}
+
+function popupTemplate(school, isSelected) {
+  return `
+    <div class="popup">
+      <h3>${school.name}</h3>
+      <p>${school.address || "住所情報なし"}</p>
+      <p>${activePoint().label}から ${school.distance.toFixed(1)}km</p>
+      <p>${school.rank}番目に近い高校</p>
+      <p>${isSelected ? "選択校に含まれます" : "選択校には含まれません"}</p>
+    </div>
+  `;
+}
+
+function renderMarkers() {
+  state.markerLayer.clearLayers();
+  const rankedSchools = rankedSchoolsForPoint(state.pointKey);
+  const selectedSchools = rankedSchools.slice(0, state.choiceCount);
+  const selectedIds = new Set(selectedSchools.map((school) => school.id));
+  const visibleSchools = rankedSchools;
+  const displayedSchools = state.showOutside ? visibleSchools : selectedSchools;
+
+  for (const school of displayedSchools.filter((school) => !selectedIds.has(school.id))) {
+    const isSelected = selectedIds.has(school.id);
+    L.circleMarker(school.latlng, {
+      radius: isSelected ? 7.5 : 5,
+      color: isSelected ? "#ffffff" : "#e8f4ea",
+      fillColor: isSelected ? "#08b65b" : "#0a8f55",
+      fillOpacity: isSelected ? 0.98 : 0.22,
+      opacity: isSelected ? 1 : 0.42,
+      weight: isSelected ? 1.8 : 1.1,
+    })
+      .bindPopup(popupTemplate(school, isSelected))
+      .addTo(state.markerLayer);
+  }
+
+  for (const school of selectedSchools) {
+    L.circleMarker(school.latlng, {
+      radius: 7.5,
+      color: "#ffffff",
+      fillColor: "#08b65b",
+      fillOpacity: 0.98,
+      opacity: 1,
+      weight: 1.8,
+    })
+      .bindPopup(popupTemplate(school, true))
+      .addTo(state.markerLayer);
+  }
+
+  document.querySelector("#visibleTotal").textContent = displayedSchools.length.toLocaleString("ja-JP");
+  updateStats(selectedSchools);
+  updateList(selectedSchools);
+}
+
+function updateStats(selectedSchools) {
+  const choiceDistance = selectedSchools[selectedSchools.length - 1]?.distance;
+  document.querySelector("#inRangeCount").textContent = Number.isFinite(choiceDistance)
+    ? `${choiceDistance.toFixed(1)}km`
+    : "-";
+  document.querySelector("#inRangeLabel").textContent = `近い順に${state.choiceCount}校`;
+  updateCompareCards();
+  renderDistanceChart();
+}
+
+function updateList(selectedSchools) {
+  const list = document.querySelector("#schoolList");
+  list.innerHTML = "";
+  document.querySelector("#listHint").textContent = `${state.choiceCount}校まで`;
+  if (!selectedSchools.length) {
+    const empty = document.createElement("li");
+    empty.innerHTML = "<strong>該当する高校がありません</strong><span>高校データを確認してください</span>";
+    list.appendChild(empty);
+    return;
+  }
+
+  for (const school of selectedSchools) {
+    const item = document.createElement("li");
+    item.innerHTML = `<strong>${school.rank}番目　${school.name}</strong><span>${school.distance.toFixed(1)}km｜${school.address || "住所情報なし"}</span>`;
+    item.addEventListener("click", () => {
+      map.setView(school.latlng, Math.max(map.getZoom(), 13));
+    });
+    list.appendChild(item);
+  }
+}
+
+function updateCompareCards() {
+  const container = document.querySelector("#compareGrid");
+  container.innerHTML = "";
+  for (const [key, point] of comparisonEntries()) {
+    const schools = rankedSchoolsForPoint(key);
+    const choiceDistance = distanceToChoiceCount(key);
+    const nearest = schools[0]?.distance;
+    const button = document.createElement("button");
+    button.className = "compare-card";
+    button.type = "button";
+    button.dataset.point = key;
+    button.classList.toggle("active", key === state.pointKey);
+    button.innerHTML = `
+      <div>
+        <span>${point.label}</span>
+        <small>${point.prefectureName}${point.municipalityCode ? `｜自治体コード ${point.municipalityCode}` : ""}</small>
+        <small>最寄り ${Number.isFinite(nearest) ? nearest.toFixed(1) : "-"}km</small>
+      </div>
+      <strong>${Number.isFinite(choiceDistance) ? `${choiceDistance.toFixed(1)}km` : "-"}</strong>
+    `;
+    button.addEventListener("click", () => {
+      state.pointKey = key;
+      render();
+    });
+    container.appendChild(button);
+  }
+  document.querySelector("#compareNote").textContent = `近い順に${state.choiceCount}校へ到達する距離を同じ条件で比較しています。`;
+}
+
+function renderDistanceChart() {
+  const target = document.querySelector("#distanceChart");
+  const width = 318;
+  const height = 230;
+  const left = 38;
+  const right = 20;
+  const top = 20;
+  const bottom = 46;
+  const plotW = width - left - right;
+  const plotH = height - top - bottom;
+  const series = comparisonEntries().map(([key, point]) => {
+    const rankedSchools = rankedSchoolsForPoint(key);
+    const values = chartRanks.map((rank) => ({ rank, distance: rankedSchools[rank - 1]?.distance ?? null }));
+    return { key, point, values };
+  });
+  const distances = series.flatMap((item) => item.values.map((value) => value.distance)).filter(Number.isFinite);
+  const maxY = Math.max(1, Math.ceil(Math.max(...distances) / 10) * 10);
+  const sx = (rank) => left + ((rank - 1) / 19) * plotW;
+  const sy = (distance) => top + plotH - (distance / maxY) * plotH;
+  const yTicks = [0, Math.ceil(maxY / 2), maxY];
+
+  const parts = [
+    `<svg viewBox="0 0 ${width} ${height}" width="100%" height="${height}" role="img" aria-label="高校順位別の距離">`,
+    `<rect x="0" y="0" width="${width}" height="${height}" fill="#ffffff"/>`,
+  ];
+
+  for (const rank of chartRanks) {
+    parts.push(`<line x1="${sx(rank)}" y1="${top}" x2="${sx(rank)}" y2="${top + plotH}" stroke="#e3e8df"/>`);
+    parts.push(`<text x="${sx(rank)}" y="${height - 20}" text-anchor="middle" class="chart-axis">${rank}</text>`);
+  }
+  for (const tick of yTicks) {
+    parts.push(`<line x1="${left}" y1="${sy(tick)}" x2="${left + plotW}" y2="${sy(tick)}" stroke="#e3e8df"/>`);
+    parts.push(`<text x="${left - 8}" y="${sy(tick) + 4}" text-anchor="end" class="chart-axis">${tick}</text>`);
+  }
+  parts.push(`<line x1="${left}" y1="${top + plotH}" x2="${left + plotW}" y2="${top + plotH}" stroke="#42534b"/>`);
+  parts.push(`<line x1="${left}" y1="${top}" x2="${left}" y2="${top + plotH}" stroke="#42534b"/>`);
+  parts.push(`<line x1="${sx(state.choiceCount)}" y1="${top}" x2="${sx(state.choiceCount)}" y2="${top + plotH}" stroke="#083b2d" stroke-width="2" stroke-dasharray="4 4"/>`);
+
+  for (const item of series) {
+    const path = item.values
+      .filter((value) => Number.isFinite(value.distance))
+      .map((value, index) => `${index === 0 ? "M" : "L"} ${sx(value.rank).toFixed(1)} ${sy(value.distance).toFixed(1)}`)
+      .join(" ");
+    const selected = item.values.find((value) => value.rank === state.choiceCount);
+    parts.push(`<path d="${path}" fill="none" stroke="${item.point.color}" stroke-width="${item.key === state.pointKey ? 3 : 2}" opacity="${item.key === state.pointKey ? 1 : 0.72}"/>`);
+    if (selected && Number.isFinite(selected.distance)) {
+      parts.push(`<circle cx="${sx(selected.rank)}" cy="${sy(selected.distance)}" r="4" fill="${item.point.color}" stroke="#fff" stroke-width="1.5"/>`);
+    }
+  }
+
+  let legendX = left;
+  for (const item of series) {
+    parts.push(`<circle cx="${legendX}" cy="12" r="4" fill="${item.point.color}"/>`);
+    parts.push(`<text x="${legendX + 8}" y="15" class="chart-label">${item.point.shortLabel}</text>`);
+    legendX += item.point.shortLabel.length > 2 ? 66 : 54;
+  }
+  parts.push(`<text x="${left + plotW}" y="${height - 6}" text-anchor="end" class="chart-axis">高校順位</text>`);
+  parts.push(`<text x="${left + 2}" y="${top + 10}" class="chart-axis">km</text>`);
+  parts.push(`</svg>`);
+  target.innerHTML = parts.join("");
+}
+
+function render() {
+  const point = activePoint();
+  renderPointSwitch();
+  document.querySelector("#pointDescription").textContent = point.description;
+  document.querySelector("#showOutside").checked = state.showOutside;
+  map.invalidateSize();
+  map.setView([point.lat, point.lng], fixedZoom);
+  updateCircle();
+  renderMarkers();
+}
+
+function showLoadError(message) {
+  document.querySelector("#inRangeCount").textContent = "0";
+  document.querySelector("#schoolList").innerHTML = `
+    <li>
+      <strong>高校データを読み込めませんでした</strong>
+      <span>${message}</span>
+      <span>VS Code Live Server または http://127.0.0.1:8000/webmap/index.html から開いてください。</span>
+    </li>
+  `;
+}
+
+function bindControls() {
+  document.querySelectorAll("[data-choice-count]").forEach((button) => {
+    button.addEventListener("click", () => {
+      document.querySelectorAll("[data-choice-count]").forEach((item) => item.classList.remove("active"));
+      button.classList.add("active");
+      state.choiceCount = Number(button.dataset.choiceCount);
+      render();
+    });
+  });
+
+  document.querySelector("#showOutside").addEventListener("change", (event) => {
+    state.showOutside = event.target.checked;
+    renderMarkers();
+  });
+
+  document.querySelector("#resetView").addEventListener("click", () => {
+    const point = activePoint();
+    map.setView([point.lat, point.lng], fixedZoom);
+  });
+
+  map.on("contextmenu", (event) => {
+    comparisonPoints.custom = {
+      label: "任意地点",
+      shortLabel: "任意",
+      municipalityCode: "",
+      prefectureCode: "",
+      prefectureName: "右クリック地点",
+      description: "地図上で右クリックして設定した任意の中心点です。",
+      lat: event.latlng.lat,
+      lng: event.latlng.lng,
+      color: "#2f4858",
+    };
+    state.pointKey = "custom";
+    render();
+  });
+
+  window.addEventListener("resize", () => map.invalidateSize());
+  window.addEventListener("load", () => setTimeout(() => map.invalidateSize(), 100));
+}
+
+bindControls();
+renderPointSwitch();
+loadGeoJson()
+  .then(render)
+  .catch((error) => {
+    updateCircle();
+    showLoadError(error.message);
+    console.error(error);
+  });

@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>高校選択肢GIS比較マップ</title>
+    <link
+      rel="stylesheet"
+      href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      integrity="sha256-p4NxAoJBhIINfQ8Vf4kNcc1lqEzyZC8eppw3UqbwTXg="
+      crossorigin=""
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <div>
+          <p>High School Choice GIS</p>
+          <h1>高校選択肢マップ</h1>
+        </div>
+      </div>
+      <div class="top-summary">
+        <span>船橋・天塩・つくば・柏の高校アクセスを全国高校データで比較</span>
+      </div>
+    </header>
+
+    <main class="layout">
+      <aside class="sidebar" aria-label="操作パネル">
+        <section class="panel-section intro">
+          <h2>比較地点</h2>
+          <div class="point-switch" id="pointSwitch" role="group" aria-label="比較地点"></div>
+          <p id="pointDescription">船橋市役所を中心に、近い順で高校選択肢を確認します。</p>
+          <p class="scale-note">地図上で右クリックすると任意の中心点を設定できます。</p>
+        </section>
+
+        <section class="panel-section">
+          <div class="section-title">
+            <h2>選択肢数</h2>
+            <button class="ghost" type="button" id="resetView">表示を戻す</button>
+          </div>
+          <div class="choice-switch" role="group" aria-label="選択肢数">
+            <button type="button" data-choice-count="5">5校</button>
+            <button class="active" type="button" data-choice-count="10">10校</button>
+            <button type="button" data-choice-count="20">20校</button>
+          </div>
+        </section>
+
+        <section class="panel-section stats">
+          <h2>選択肢に到達する距離</h2>
+          <div class="count-card">
+            <strong id="inRangeCount">0</strong>
+            <span id="inRangeLabel">近い順に10校</span>
+          </div>
+          <div class="stat-grid">
+            <div>
+              <span>全国高校数</span>
+              <strong id="nationalTotal">0</strong>
+            </div>
+            <div>
+              <span>表示中</span>
+              <strong id="visibleTotal">0</strong>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel-section compare-section">
+          <h2>同じ高校数で比較</h2>
+          <div class="compare-grid" id="compareGrid"></div>
+          <p class="compare-note" id="compareNote">近い順に10校へ到達する距離を同じ条件で比較しています。</p>
+        </section>
+
+        <section class="panel-section chart-section">
+          <div class="section-title">
+            <h2>高校順位別の距離</h2>
+            <span id="chartHint">近い順 1〜20校</span>
+          </div>
+          <div id="distanceChart" class="distance-chart" aria-label="横軸高校順位、縦軸距離kmのグラフ"></div>
+        </section>
+
+        <section class="panel-section">
+          <h2>表示</h2>
+          <label class="check-row">
+            <input id="showOutside" type="checkbox" checked />
+            <span>選択外の高校も薄く表示</span>
+          </label>
+        </section>
+
+        <section class="panel-section school-list-section">
+          <div class="section-title">
+            <h2>近い順の高校</h2>
+            <span id="listHint">10校まで</span>
+          </div>
+          <ol id="schoolList" class="school-list"></ol>
+        </section>
+      </aside>
+
+      <section class="map-stage" aria-label="地図">
+        <div id="map"></div>
+        <div class="legend" aria-label="凡例">
+          <div><span class="dot active-dot"></span>選択校</div>
+          <div><span class="dot visible-dot"></span>全国高校</div>
+          <div><span class="dot outside-dot"></span>非強調</div>
+          <div><span class="ring"></span>到達距離</div>
+        </div>
+      </section>
+    </main>
+
+    <script
+      src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+      integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+      crossorigin=""
+    ></script>
+    <script src="./all_highschool_data.js"></script>
+    <script src="./app.js"></script>
+  </body>
+</html>

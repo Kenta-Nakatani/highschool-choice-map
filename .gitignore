@@ -1,0 +1,5 @@
+.DS_Store
+Thumbs.db
+*.log
+course_type_template.csv
+course_type_notes.md

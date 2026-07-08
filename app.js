@@ -77,6 +77,12 @@ const map = L.map("map", {
   preferCanvas: true,
 }).setView([comparisonPoints.funabashi.lat, comparisonPoints.funabashi.lng], fixedZoom);
 
+map.createPane("prefecturePane");
+map.getPane("prefecturePane").style.zIndex = 330;
+map.getPane("prefecturePane").style.pointerEvents = "auto";
+map.createPane("schoolPane");
+map.getPane("schoolPane").style.zIndex = 520;
+
 L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
   maxZoom: 19,
   attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
@@ -246,22 +252,23 @@ function renderPrefectureLayer() {
   if (!state.showAbsenteeLayer || !state.prefectures) return;
 
   state.prefectureLayer = L.geoJSON(state.prefectures, {
+    pane: "prefecturePane",
     style(feature) {
       const code = String(feature.properties.pref).padStart(2, "0");
       const value = absenteeValue(absenteeRecordByCode(code));
       return {
-        color: "#ffffff",
+        color: "#27362f",
         fillColor: absenteeColor(value),
-        fillOpacity: 0.46,
+        fillOpacity: 0.62,
         opacity: 0.9,
-        weight: 1,
+        weight: 0.8,
       };
     },
     onEachFeature(feature, layer) {
       layer.bindPopup(prefecturePopup(feature));
       layer.on({
         mouseover(event) {
-          event.target.setStyle({ weight: 2, fillOpacity: 0.62 });
+          event.target.setStyle({ weight: 2, fillOpacity: 0.78 });
         },
         mouseout(event) {
           state.prefectureLayer.resetStyle(event.target);
@@ -269,7 +276,6 @@ function renderPrefectureLayer() {
       });
     },
   }).addTo(map);
-  state.prefectureLayer.bringToBack();
 }
 
 function renderPointSwitch() {
@@ -295,6 +301,7 @@ function updateCircle() {
   if (state.radiusCircle) state.radiusCircle.removeFrom(map);
   if (Number.isFinite(choiceDistance)) {
     state.radiusCircle = L.circle([point.lat, point.lng], {
+      pane: "schoolPane",
       radius: choiceDistance * 1000,
       color: point.color,
       fillColor: point.color,
@@ -305,6 +312,7 @@ function updateCircle() {
 
   if (state.centerMarker) state.centerMarker.removeFrom(map);
   state.centerMarker = L.circleMarker([point.lat, point.lng], {
+    pane: "schoolPane",
     radius: 8,
     color: "#ffffff",
     fillColor: point.color,
@@ -338,6 +346,7 @@ function renderMarkers() {
   for (const school of displayedSchools.filter((school) => !selectedIds.has(school.id))) {
     const isSelected = selectedIds.has(school.id);
     L.circleMarker(school.latlng, {
+      pane: "schoolPane",
       radius: isSelected ? 7.5 : 5,
       color: isSelected ? "#ffffff" : "#e8f4ea",
       fillColor: isSelected ? "#08b65b" : "#0a8f55",
@@ -351,6 +360,7 @@ function renderMarkers() {
 
   for (const school of selectedSchools) {
     L.circleMarker(school.latlng, {
+      pane: "schoolPane",
       radius: 7.5,
       color: "#ffffff",
       fillColor: "#08b65b",
@@ -365,7 +375,6 @@ function renderMarkers() {
   document.querySelector("#visibleTotal").textContent = displayedSchools.length.toLocaleString("ja-JP");
   updateStats(selectedSchools);
   updateList(selectedSchools);
-  state.markerLayer.bringToFront();
 }
 
 function updateStats(selectedSchools) {
@@ -532,7 +541,6 @@ function bindControls() {
   document.querySelector("#showAbsenteeLayer").addEventListener("change", (event) => {
     state.showAbsenteeLayer = event.target.checked;
     renderPrefectureLayer();
-    state.markerLayer.bringToFront();
   });
 
   document.querySelectorAll("[data-absentee-metric]").forEach((button) => {
@@ -541,7 +549,6 @@ function bindControls() {
       button.classList.add("active");
       state.absenteeMetric = button.dataset.absenteeMetric;
       renderPrefectureLayer();
-      state.markerLayer.bringToFront();
     });
   });
 

@@ -156,8 +156,16 @@ button {
   grid-template-columns: repeat(3, 1fr);
 }
 
+.metric-switch {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(2, 1fr);
+  margin: 8px 0 10px;
+}
+
 .point-switch button,
 .choice-switch button,
+.metric-switch button,
 .ghost {
   background: #edf3ed;
   border: 1px solid #cfd9cf;
@@ -168,7 +176,8 @@ button {
 }
 
 .point-switch button.active,
-.choice-switch button.active {
+.choice-switch button.active,
+.metric-switch button.active {
   background: var(--green-700);
   border-color: var(--green-700);
   color: #fff;
@@ -332,6 +341,35 @@ button {
   display: flex;
   gap: 8px;
   min-height: 32px;
+}
+
+.absentee-legend {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  margin: 0 0 12px;
+  padding: 9px 10px;
+}
+
+.absentee-legend-title {
+  color: var(--muted);
+  font-size: 11px;
+  margin-bottom: 7px;
+}
+
+.absentee-gradient {
+  background: linear-gradient(90deg, #2563eb, #f7f7f2, #d73027);
+  border: 1px solid #d7dfd5;
+  border-radius: 999px;
+  height: 12px;
+}
+
+.absentee-legend-scale {
+  color: var(--muted);
+  display: flex;
+  font-size: 10px;
+  justify-content: space-between;
+  margin-top: 5px;
 }
 
 .check-row input {

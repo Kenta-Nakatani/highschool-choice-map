@@ -47,13 +47,27 @@ const comparisonPoints = {
 
 const chartRanks = Array.from({ length: 20 }, (_, index) => index + 1);
 const fixedZoom = 9;
+const absenteeMetrics = {
+  elementaryJuniorHigh: {
+    label: "小中学校",
+    field: "elementaryJuniorHigh",
+  },
+  highSchool: {
+    label: "高校",
+    field: "highSchool",
+  },
+};
 
 const state = {
   pointKey: "funabashi",
   choiceCount: 10,
   showOutside: true,
+  showAbsenteeLayer: true,
+  absenteeMetric: "elementaryJuniorHigh",
   schools: [],
+  prefectures: null,
   markerLayer: L.layerGroup(),
+  prefectureLayer: null,
   radiusCircle: null,
   centerMarker: null,
 };
@@ -76,6 +90,23 @@ function activePoint() {
 
 function comparisonEntries() {
   return Object.entries(comparisonPoints);
+}
+
+function absenteeRecords() {
+  return window.FUTOKO_PREFECTURE_DATA || [];
+}
+
+function absenteeRecordByCode(code) {
+  return absenteeRecords().find((record) => record.code === String(code).padStart(2, "0"));
+}
+
+function absenteeValue(record) {
+  if (!record) return null;
+  return record[absenteeMetrics[state.absenteeMetric].field];
+}
+
+function formatNumber(value) {
+  return Number.isFinite(value) ? value.toLocaleString("ja-JP") : "-";
 }
 
 function schoolName(properties) {
@@ -114,6 +145,16 @@ async function loadGeoJson() {
   document.querySelector("#nationalTotal").textContent = state.schools.length.toLocaleString("ja-JP");
 }
 
+async function loadPrefectureGeoJson() {
+  let geojson = window.PREFECTURES_GEOJSON;
+  if (!geojson) {
+    const response = await fetch("../prefectures.geojson");
+    if (!response.ok) throw new Error("prefectures.geojson を読み込めませんでした");
+    geojson = await response.json();
+  }
+  state.prefectures = geojson;
+}
+
 function distanceFromPoint(school, pointKey) {
   const point = comparisonPoints[pointKey];
   return L.latLng(point.lat, point.lng).distanceTo(school.latlng) / 1000;
@@ -139,6 +180,96 @@ function selectedSchoolsForPoint(pointKey, count = state.choiceCount) {
 function distanceToChoiceCount(pointKey, count = state.choiceCount) {
   const selected = selectedSchoolsForPoint(pointKey, count);
   return selected[selected.length - 1]?.distance ?? null;
+}
+
+function interpolateColor(start, end, ratio) {
+  const parse = (hex) => hex.match(/\w\w/g).map((value) => parseInt(value, 16));
+  const [sr, sg, sb] = parse(start);
+  const [er, eg, eb] = parse(end);
+  const mix = (a, b) => Math.round(a + (b - a) * ratio).toString(16).padStart(2, "0");
+  return `#${mix(sr, er)}${mix(sg, eg)}${mix(sb, eb)}`;
+}
+
+function absenteeScale() {
+  const values = absenteeRecords().map(absenteeValue).filter(Number.isFinite);
+  return {
+    min: Math.min(...values),
+    max: Math.max(...values),
+  };
+}
+
+function absenteeColor(value) {
+  if (!Number.isFinite(value)) return "#d8ded8";
+  const { min, max } = absenteeScale();
+  const ratio = max === min ? 0.5 : (value - min) / (max - min);
+  if (ratio < 0.5) {
+    return interpolateColor("#2563eb", "#f7f7f2", ratio * 2);
+  }
+  return interpolateColor("#f7f7f2", "#d73027", (ratio - 0.5) * 2);
+}
+
+function prefecturePopup(feature) {
+  const code = String(feature.properties.pref).padStart(2, "0");
+  const record = absenteeRecordByCode(code);
+  const value = absenteeValue(record);
+  const metric = absenteeMetrics[state.absenteeMetric];
+  return `
+    <div class="popup">
+      <h3>${feature.properties.name}</h3>
+      <p>不登校者数（${metric.label}）: ${formatNumber(value)}人</p>
+      <p>多い地域ほど赤、少ない地域ほど青で表示しています。</p>
+    </div>
+  `;
+}
+
+function renderAbsenteeLegend() {
+  const target = document.querySelector("#absenteeLegend");
+  if (!target) return;
+  const metric = absenteeMetrics[state.absenteeMetric];
+  const { min, max } = absenteeScale();
+  target.innerHTML = `
+    <div class="absentee-legend-title">不登校者数（${metric.label}）</div>
+    <div class="absentee-gradient"></div>
+    <div class="absentee-legend-scale">
+      <span>少 ${formatNumber(min)}人</span>
+      <span>多 ${formatNumber(max)}人</span>
+    </div>
+  `;
+}
+
+function renderPrefectureLayer() {
+  if (state.prefectureLayer) {
+    state.prefectureLayer.removeFrom(map);
+    state.prefectureLayer = null;
+  }
+  renderAbsenteeLegend();
+  if (!state.showAbsenteeLayer || !state.prefectures) return;
+
+  state.prefectureLayer = L.geoJSON(state.prefectures, {
+    style(feature) {
+      const code = String(feature.properties.pref).padStart(2, "0");
+      const value = absenteeValue(absenteeRecordByCode(code));
+      return {
+        color: "#ffffff",
+        fillColor: absenteeColor(value),
+        fillOpacity: 0.46,
+        opacity: 0.9,
+        weight: 1,
+      };
+    },
+    onEachFeature(feature, layer) {
+      layer.bindPopup(prefecturePopup(feature));
+      layer.on({
+        mouseover(event) {
+          event.target.setStyle({ weight: 2, fillOpacity: 0.62 });
+        },
+        mouseout(event) {
+          state.prefectureLayer.resetStyle(event.target);
+        },
+      });
+    },
+  }).addTo(map);
+  state.prefectureLayer.bringToBack();
 }
 
 function renderPointSwitch() {
@@ -234,6 +365,7 @@ function renderMarkers() {
   document.querySelector("#visibleTotal").textContent = displayedSchools.length.toLocaleString("ja-JP");
   updateStats(selectedSchools);
   updateList(selectedSchools);
+  state.markerLayer.bringToFront();
 }
 
 function updateStats(selectedSchools) {
@@ -363,8 +495,10 @@ function render() {
   renderPointSwitch();
   document.querySelector("#pointDescription").textContent = point.description;
   document.querySelector("#showOutside").checked = state.showOutside;
+  document.querySelector("#showAbsenteeLayer").checked = state.showAbsenteeLayer;
   map.invalidateSize();
   map.setView([point.lat, point.lng], fixedZoom);
+  renderPrefectureLayer();
   updateCircle();
   renderMarkers();
 }
@@ -395,6 +529,22 @@ function bindControls() {
     renderMarkers();
   });
 
+  document.querySelector("#showAbsenteeLayer").addEventListener("change", (event) => {
+    state.showAbsenteeLayer = event.target.checked;
+    renderPrefectureLayer();
+    state.markerLayer.bringToFront();
+  });
+
+  document.querySelectorAll("[data-absentee-metric]").forEach((button) => {
+    button.addEventListener("click", () => {
+      document.querySelectorAll("[data-absentee-metric]").forEach((item) => item.classList.remove("active"));
+      button.classList.add("active");
+      state.absenteeMetric = button.dataset.absenteeMetric;
+      renderPrefectureLayer();
+      state.markerLayer.bringToFront();
+    });
+  });
+
   document.querySelector("#resetView").addEventListener("click", () => {
     const point = activePoint();
     map.setView([point.lat, point.lng], fixedZoom);
@@ -422,7 +572,7 @@ function bindControls() {
 
 bindControls();
 renderPointSwitch();
-loadGeoJson()
+Promise.all([loadGeoJson(), loadPrefectureGeoJson()])
   .then(render)
   .catch((error) => {
     updateCircle();

@@ -82,6 +82,15 @@
         <section class="panel-section">
           <h2>表示</h2>
           <label class="check-row">
+            <input id="showAbsenteeLayer" type="checkbox" checked />
+            <span>都道府県別 不登校者数を表示</span>
+          </label>
+          <div class="metric-switch" role="group" aria-label="不登校者数の種類">
+            <button class="active" type="button" data-absentee-metric="elementaryJuniorHigh">小中学校</button>
+            <button type="button" data-absentee-metric="highSchool">高校</button>
+          </div>
+          <div class="absentee-legend" id="absenteeLegend" aria-label="不登校者数凡例"></div>
+          <label class="check-row">
             <input id="showOutside" type="checkbox" checked />
             <span>選択外の高校も薄く表示</span>
           </label>
@@ -113,6 +122,8 @@
       crossorigin=""
     ></script>
     <script src="./all_highschool_data.js"></script>
+    <script src="./prefectures_data.js"></script>
+    <script src="./futoko_prefecture_data.js"></script>
     <script src="./app.js"></script>
   </body>
 </html>

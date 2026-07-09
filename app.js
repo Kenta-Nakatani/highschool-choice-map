@@ -48,13 +48,10 @@ const comparisonPoints = {
 const chartRanks = Array.from({ length: 20 }, (_, index) => index + 1);
 const fixedZoom = 9;
 const absenteeMetrics = {
-  elementaryJuniorHigh: {
-    label: "小中学校",
-    field: "elementaryJuniorHigh",
-  },
-  highSchool: {
-    label: "高校",
-    field: "highSchool",
+  elementaryJuniorHighRate: {
+    label: "小中学生数比",
+    field: "elementaryJuniorHighRate",
+    unit: "%",
   },
 };
 
@@ -63,7 +60,7 @@ const state = {
   choiceCount: 10,
   showOutside: true,
   showAbsenteeLayer: true,
-  absenteeMetric: "elementaryJuniorHigh",
+  absenteeMetric: "elementaryJuniorHighRate",
   schools: [],
   prefectures: null,
   markerLayer: L.layerGroup(),
@@ -113,6 +110,10 @@ function absenteeValue(record) {
 
 function formatNumber(value) {
   return Number.isFinite(value) ? value.toLocaleString("ja-JP") : "-";
+}
+
+function formatPercent(value) {
+  return Number.isFinite(value) ? `${(value * 100).toFixed(2)}%` : "-";
 }
 
 function schoolName(properties) {
@@ -218,12 +219,13 @@ function prefecturePopup(feature) {
   const code = String(feature.properties.pref).padStart(2, "0");
   const record = absenteeRecordByCode(code);
   const value = absenteeValue(record);
-  const metric = absenteeMetrics[state.absenteeMetric];
   return `
     <div class="popup">
       <h3>${feature.properties.name}</h3>
-      <p>不登校者数（${metric.label}）: ${formatNumber(value)}人</p>
-      <p>多い地域ほど赤、少ない地域ほど青で表示しています。</p>
+      <p>不登校割合（小中学生数比）: ${formatPercent(value)}</p>
+      <p>不登校者数: ${formatNumber(record?.elementaryJuniorHigh)}人</p>
+      <p>小中学生数: ${formatNumber(record?.elementaryJuniorHighStudents)}人</p>
+      <p>割合が高い地域ほど赤、低い地域ほど青で表示しています。</p>
     </div>
   `;
 }
@@ -231,14 +233,13 @@ function prefecturePopup(feature) {
 function renderAbsenteeLegend() {
   const target = document.querySelector("#absenteeLegend");
   if (!target) return;
-  const metric = absenteeMetrics[state.absenteeMetric];
   const { min, max } = absenteeScale();
   target.innerHTML = `
-    <div class="absentee-legend-title">不登校者数（${metric.label}）</div>
+    <div class="absentee-legend-title">不登校割合（小中学生数比）</div>
     <div class="absentee-gradient"></div>
     <div class="absentee-legend-scale">
-      <span>少 ${formatNumber(min)}人</span>
-      <span>多 ${formatNumber(max)}人</span>
+      <span>低 ${formatPercent(min)}</span>
+      <span>高 ${formatPercent(max)}</span>
     </div>
   `;
 }
@@ -541,15 +542,6 @@ function bindControls() {
   document.querySelector("#showAbsenteeLayer").addEventListener("change", (event) => {
     state.showAbsenteeLayer = event.target.checked;
     renderPrefectureLayer();
-  });
-
-  document.querySelectorAll("[data-absentee-metric]").forEach((button) => {
-    button.addEventListener("click", () => {
-      document.querySelectorAll("[data-absentee-metric]").forEach((item) => item.classList.remove("active"));
-      button.classList.add("active");
-      state.absenteeMetric = button.dataset.absenteeMetric;
-      renderPrefectureLayer();
-    });
   });
 
   document.querySelector("#resetView").addEventListener("click", () => {

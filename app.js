@@ -144,7 +144,7 @@ function normalizeFeature(feature) {
 async function loadGeoJson() {
   let geojson = window.ALL_HIGHSCHOOL_GEOJSON;
   if (!geojson) {
-    const response = await fetch("./all_highschool.geojson");
+    const response = await fetch("../all_highschool.geojson");
     if (!response.ok) throw new Error("all_highschool.geojson を読み込めませんでした");
     geojson = await response.json();
   }

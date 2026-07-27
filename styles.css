@@ -245,6 +245,22 @@ button {
   margin-top: 3px;
 }
 
+.coverage-note {
+  background: #fff7e8;
+  border: 1px solid #edd6a8;
+  border-radius: 6px;
+  color: #6f4b13;
+  display: none;
+  font-size: 11px;
+  line-height: 1.55;
+  margin: 10px 0 0;
+  padding: 8px 10px;
+}
+
+.coverage-note.visible {
+  display: block;
+}
+
 .compare-grid {
   display: grid;
   gap: 10px;

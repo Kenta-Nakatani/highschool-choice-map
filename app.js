@@ -68,7 +68,7 @@ const schoolTypes = {
   },
   elementary: {
     label: "小学校",
-    totalLabel: "小学校数",
+    totalLabel: "千葉県小学校数",
     globalName: "ELEMENTARY_SCHOOL_GEOJSON",
     fetchPath: "./syogakko.geojson",
     errorName: "syogakko.geojson",
@@ -91,6 +91,7 @@ const state = {
   absenteeMetric: "elementaryJuniorHighRate",
   schools: [],
   schoolsByType: {},
+  schoolPrefectureCodesByType: {},
   prefectures: null,
   markerLayer: L.layerGroup(),
   prefectureLayer: null,
@@ -149,6 +150,25 @@ function activeSchoolType() {
   return schoolTypes[state.schoolType];
 }
 
+function activeSchoolPrefectureCodes() {
+  return state.schoolPrefectureCodesByType[state.schoolType] || new Set();
+}
+
+function isPointCovered(pointKey) {
+  if (state.schoolType === "highschool") return true;
+  const point = comparisonPoints[pointKey];
+  return activeSchoolPrefectureCodes().has(point.prefectureCode);
+}
+
+function coverageText() {
+  if (state.schoolType === "highschool") return "";
+  const codes = Array.from(activeSchoolPrefectureCodes()).sort();
+  if (codes.length === 1 && codes[0] === "12") {
+    return "現在の小学校データは千葉県のみです。船橋市・柏市は比較できますが、天塩町・つくば市・妙高市は小学校データ範囲外です。";
+  }
+  return "現在の小学校データに含まれる都道府県内の地点のみ比較できます。";
+}
+
 function schoolName(properties) {
   return properties.P29_005 || properties.name || properties["学校名"] || "名称不明";
 }
@@ -182,7 +202,9 @@ async function loadSchoolTypeGeoJson(typeKey) {
     if (!response.ok) throw new Error(`${type.errorName} を読み込めませんでした`);
     geojson = await response.json();
   }
-  state.schoolsByType[typeKey] = (geojson.features || []).map(normalizeFeature).filter(Boolean);
+  const schools = (geojson.features || []).map(normalizeFeature).filter(Boolean);
+  state.schoolsByType[typeKey] = schools;
+  state.schoolPrefectureCodesByType[typeKey] = new Set(schools.map((school) => school.prefectureCode).filter(Boolean));
 }
 
 async function loadGeoJson() {
@@ -199,6 +221,10 @@ function updateActiveSchools() {
   document.querySelector("#legendSchoolLabel").textContent = state.schoolType === "highschool" ? "全国高校" : "小学校";
   document.querySelector("#schoolListTitle").textContent = `近い順の${type.label}`;
   document.querySelector("#chartTitle").textContent = `${type.label}順位別の距離`;
+  const coverageNote = document.querySelector("#coverageNote");
+  const note = coverageText();
+  coverageNote.textContent = note;
+  coverageNote.classList.toggle("visible", Boolean(note));
 }
 
 async function loadPrefectureGeoJson() {
@@ -217,6 +243,7 @@ function distanceFromPoint(school, pointKey) {
 }
 
 function schoolsForPoint(pointKey) {
+  if (!isPointCovered(pointKey)) return [];
   return state.schools
     .map((school) => ({ ...school, distance: distanceFromPoint(school, pointKey) }))
     .sort((a, b) => a.distance - b.distance);
@@ -445,8 +472,11 @@ function updateList(selectedSchools) {
   document.querySelector("#listHint").textContent = `${state.choiceCount}校まで`;
   if (!selectedSchools.length) {
     const type = activeSchoolType();
+    const point = activePoint();
     const empty = document.createElement("li");
-    empty.innerHTML = `<strong>該当する${type.label}がありません</strong><span>学校データを確認してください</span>`;
+    empty.innerHTML = isPointCovered(state.pointKey)
+      ? `<strong>該当する${type.label}がありません</strong><span>学校データを確認してください</span>`
+      : `<strong>${point.label}は小学校データ範囲外です</strong><span>現在の小学校データには${point.prefectureName}の学校が含まれていません</span>`;
     list.appendChild(empty);
     return;
   }
@@ -466,6 +496,7 @@ function updateCompareCards() {
   const container = document.querySelector("#compareGrid");
   container.innerHTML = "";
   for (const [key, point] of comparisonEntries()) {
+    const covered = isPointCovered(key);
     const schools = rankedSchoolsForPoint(key);
     const choiceDistance = distanceToChoiceCount(key);
     const nearest = schools[0]?.distance;
@@ -478,9 +509,9 @@ function updateCompareCards() {
       <div>
         <span>${point.label}</span>
         <small>${point.prefectureName}${point.municipalityCode ? `｜自治体コード ${point.municipalityCode}` : ""}</small>
-        <small>最寄り ${Number.isFinite(nearest) ? nearest.toFixed(1) : "-"}km</small>
+        <small>${covered ? `最寄り ${Number.isFinite(nearest) ? nearest.toFixed(1) : "-"}km` : "小学校データ範囲外"}</small>
       </div>
-      <strong>${Number.isFinite(choiceDistance) ? `${choiceDistance.toFixed(1)}km` : "-"}</strong>
+      <strong>${covered && Number.isFinite(choiceDistance) ? `${choiceDistance.toFixed(1)}km` : "-"}</strong>
     `;
     button.addEventListener("click", () => {
       state.pointKey = key;
@@ -488,7 +519,9 @@ function updateCompareCards() {
     });
     container.appendChild(button);
   }
-  document.querySelector("#compareNote").textContent = `近い順に${state.choiceCount}校の${type.label}へ到達する距離を同じ条件で比較しています。`;
+  document.querySelector("#compareNote").textContent = state.schoolType === "elementary"
+    ? `近い順に${state.choiceCount}校の${type.label}へ到達する距離を比較しています。小学校は現在、千葉県データのみ表示しています。`
+    : `近い順に${state.choiceCount}校の${type.label}へ到達する距離を同じ条件で比較しています。`;
 }
 
 function renderDistanceChart() {
@@ -536,7 +569,9 @@ function renderDistanceChart() {
       .map((value, index) => `${index === 0 ? "M" : "L"} ${sx(value.rank).toFixed(1)} ${sy(value.distance).toFixed(1)}`)
       .join(" ");
     const selected = item.values.find((value) => value.rank === state.choiceCount);
-    parts.push(`<path d="${path}" fill="none" stroke="${item.point.color}" stroke-width="${item.key === state.pointKey ? 3 : 2}" opacity="${item.key === state.pointKey ? 1 : 0.72}"/>`);
+    if (path) {
+      parts.push(`<path d="${path}" fill="none" stroke="${item.point.color}" stroke-width="${item.key === state.pointKey ? 3 : 2}" opacity="${item.key === state.pointKey ? 1 : 0.72}"/>`);
+    }
     if (selected && Number.isFinite(selected.distance)) {
       parts.push(`<circle cx="${sx(selected.rank)}" cy="${sy(selected.distance)}" r="4" fill="${item.point.color}" stroke="#fff" stroke-width="1.5"/>`);
     }

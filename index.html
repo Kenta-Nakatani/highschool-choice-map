@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>高校選択肢GIS比較マップ</title>
+    <title>学校選択肢GIS比較マップ</title>
     <link
       rel="stylesheet"
       href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
@@ -18,11 +18,11 @@
         <span class="brand-mark" aria-hidden="true"></span>
         <div>
           <p>High School Choice GIS</p>
-          <h1>高校選択肢マップ</h1>
+          <h1>学校選択肢マップ</h1>
         </div>
       </div>
       <div class="top-summary">
-        <span>船橋・天塩・つくば・柏の高校アクセスを全国高校データで比較</span>
+        <span>船橋・天塩・つくば・柏・妙高の学校アクセスを比較</span>
       </div>
     </header>
 
@@ -31,8 +31,16 @@
         <section class="panel-section intro">
           <h2>比較地点</h2>
           <div class="point-switch" id="pointSwitch" role="group" aria-label="比較地点"></div>
-          <p id="pointDescription">船橋市役所を中心に、近い順で高校選択肢を確認します。</p>
+          <p id="pointDescription">船橋市役所を中心に、近い順で学校選択肢を確認します。</p>
           <p class="scale-note">地図上で右クリックすると任意の中心点を設定できます。</p>
+        </section>
+
+        <section class="panel-section">
+          <h2>学校種別</h2>
+          <div class="school-type-switch" role="group" aria-label="学校種別">
+            <button class="active" type="button" data-school-type="highschool">高校</button>
+            <button type="button" data-school-type="elementary">小学校</button>
+          </div>
         </section>
 
         <section class="panel-section">
@@ -55,7 +63,7 @@
           </div>
           <div class="stat-grid">
             <div>
-              <span>全国高校数</span>
+              <span id="totalLabel">全国高校数</span>
               <strong id="nationalTotal">0</strong>
             </div>
             <div>
@@ -73,10 +81,10 @@
 
         <section class="panel-section chart-section">
           <div class="section-title">
-            <h2>高校順位別の距離</h2>
+            <h2 id="chartTitle">学校順位別の距離</h2>
             <span id="chartHint">近い順 1〜20校</span>
           </div>
-          <div id="distanceChart" class="distance-chart" aria-label="横軸高校順位、縦軸距離kmのグラフ"></div>
+          <div id="distanceChart" class="distance-chart" aria-label="横軸学校順位、縦軸距離kmのグラフ"></div>
         </section>
 
         <section class="panel-section">
@@ -89,13 +97,13 @@
           <div class="absentee-legend" id="absenteeLegend" aria-label="不登校者数凡例"></div>
           <label class="check-row">
             <input id="showOutside" type="checkbox" checked />
-            <span>選択外の高校も薄く表示</span>
+            <span id="showOutsideLabel">選択外の学校も薄く表示</span>
           </label>
         </section>
 
         <section class="panel-section school-list-section">
           <div class="section-title">
-            <h2>近い順の高校</h2>
+            <h2 id="schoolListTitle">近い順の学校</h2>
             <span id="listHint">10校まで</span>
           </div>
           <ol id="schoolList" class="school-list"></ol>
@@ -106,7 +114,7 @@
         <div id="map"></div>
         <div class="legend" aria-label="凡例">
           <div><span class="dot active-dot"></span>選択校</div>
-          <div><span class="dot visible-dot"></span>全国高校</div>
+          <div><span class="dot visible-dot"></span><span id="legendSchoolLabel">全国学校</span></div>
           <div><span class="dot outside-dot"></span>非強調</div>
           <div><span class="ring"></span>到達距離</div>
         </div>
@@ -119,6 +127,7 @@
       crossorigin=""
     ></script>
     <script src="./all_highschool_data.js"></script>
+    <script src="./syogakko_data.js"></script>
     <script src="./prefectures_data.js"></script>
     <script src="./futoko_prefecture_data.js"></script>
     <script src="./app.js"></script>

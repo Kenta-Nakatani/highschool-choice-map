@@ -5,7 +5,7 @@ const comparisonPoints = {
     municipalityCode: "12204",
     prefectureCode: "12",
     prefectureName: "千葉県",
-    description: "船橋市役所を中心に、都市部での高校選択肢を確認します。",
+    description: "船橋市役所を中心に、都市部での学校選択肢を確認します。",
     lat: 35.6947,
     lng: 139.9826,
     color: "#0aa35a",
@@ -16,7 +16,7 @@ const comparisonPoints = {
     municipalityCode: "01487",
     prefectureCode: "01",
     prefectureName: "北海道",
-    description: "天塩町役場を中心に、広域分散地域での高校選択肢を確認します。",
+    description: "天塩町役場を中心に、広域分散地域での学校選択肢を確認します。",
     lat: 44.8886,
     lng: 141.7457,
     color: "#d98245",
@@ -27,7 +27,7 @@ const comparisonPoints = {
     municipalityCode: "08220",
     prefectureCode: "08",
     prefectureName: "茨城県",
-    description: "つくば市役所付近を中心に、研究学園都市周辺の高校選択肢を確認します。",
+    description: "つくば市役所付近を中心に、研究学園都市周辺の学校選択肢を確認します。",
     lat: 36.0835,
     lng: 140.0764,
     color: "#457b9d",
@@ -38,15 +38,42 @@ const comparisonPoints = {
     municipalityCode: "12217",
     prefectureCode: "12",
     prefectureName: "千葉県",
-    description: "柏市役所付近を中心に、千葉県北西部での高校選択肢を確認します。",
+    description: "柏市役所付近を中心に、千葉県北西部での学校選択肢を確認します。",
     lat: 35.8676,
     lng: 139.9758,
     color: "#8a5fbf",
+  },
+  myoko: {
+    label: "妙高市",
+    shortLabel: "妙高",
+    municipalityCode: "15217",
+    prefectureCode: "15",
+    prefectureName: "新潟県",
+    description: "妙高市役所を中心に、中山間地域での学校選択肢を確認します。",
+    lat: 37.025313645197635,
+    lng: 138.25339260974044,
+    color: "#c45f7f",
   },
 };
 
 const chartRanks = Array.from({ length: 20 }, (_, index) => index + 1);
 const fixedZoom = 9;
+const schoolTypes = {
+  highschool: {
+    label: "高校",
+    totalLabel: "全国高校数",
+    globalName: "ALL_HIGHSCHOOL_GEOJSON",
+    fetchPath: "../all_highschool.geojson",
+    errorName: "all_highschool.geojson",
+  },
+  elementary: {
+    label: "小学校",
+    totalLabel: "小学校数",
+    globalName: "ELEMENTARY_SCHOOL_GEOJSON",
+    fetchPath: "./syogakko.geojson",
+    errorName: "syogakko.geojson",
+  },
+};
 const absenteeMetrics = {
   elementaryJuniorHighRate: {
     label: "小中学生数比",
@@ -57,11 +84,13 @@ const absenteeMetrics = {
 
 const state = {
   pointKey: "funabashi",
+  schoolType: "highschool",
   choiceCount: 10,
   showOutside: true,
   showAbsenteeLayer: true,
   absenteeMetric: "elementaryJuniorHighRate",
   schools: [],
+  schoolsByType: {},
   prefectures: null,
   markerLayer: L.layerGroup(),
   prefectureLayer: null,
@@ -116,6 +145,10 @@ function formatPercent(value) {
   return Number.isFinite(value) ? `${(value * 100).toFixed(2)}%` : "-";
 }
 
+function activeSchoolType() {
+  return schoolTypes[state.schoolType];
+}
+
 function schoolName(properties) {
   return properties.P29_005 || properties.name || properties["学校名"] || "名称不明";
 }
@@ -141,15 +174,31 @@ function normalizeFeature(feature) {
   };
 }
 
-async function loadGeoJson() {
-  let geojson = window.ALL_HIGHSCHOOL_GEOJSON;
+async function loadSchoolTypeGeoJson(typeKey) {
+  const type = schoolTypes[typeKey];
+  let geojson = window[type.globalName];
   if (!geojson) {
-    const response = await fetch("../all_highschool.geojson");
-    if (!response.ok) throw new Error("all_highschool.geojson を読み込めませんでした");
+    const response = await fetch(type.fetchPath);
+    if (!response.ok) throw new Error(`${type.errorName} を読み込めませんでした`);
     geojson = await response.json();
   }
-  state.schools = (geojson.features || []).map(normalizeFeature).filter(Boolean);
+  state.schoolsByType[typeKey] = (geojson.features || []).map(normalizeFeature).filter(Boolean);
+}
+
+async function loadGeoJson() {
+  await Promise.all(Object.keys(schoolTypes).map(loadSchoolTypeGeoJson));
+  updateActiveSchools();
+}
+
+function updateActiveSchools() {
+  state.schools = state.schoolsByType[state.schoolType] || [];
+  const type = activeSchoolType();
   document.querySelector("#nationalTotal").textContent = state.schools.length.toLocaleString("ja-JP");
+  document.querySelector("#totalLabel").textContent = type.totalLabel;
+  document.querySelector("#showOutsideLabel").textContent = `選択外の${type.label}も薄く表示`;
+  document.querySelector("#legendSchoolLabel").textContent = state.schoolType === "highschool" ? "全国高校" : "小学校";
+  document.querySelector("#schoolListTitle").textContent = `近い順の${type.label}`;
+  document.querySelector("#chartTitle").textContent = `${type.label}順位別の距離`;
 }
 
 async function loadPrefectureGeoJson() {
@@ -325,12 +374,13 @@ function updateCircle() {
 }
 
 function popupTemplate(school, isSelected) {
+  const type = activeSchoolType();
   return `
     <div class="popup">
       <h3>${school.name}</h3>
       <p>${school.address || "住所情報なし"}</p>
       <p>${activePoint().label}から ${school.distance.toFixed(1)}km</p>
-      <p>${school.rank}番目に近い高校</p>
+      <p>${school.rank}番目に近い${type.label}</p>
       <p>${isSelected ? "選択校に含まれます" : "選択校には含まれません"}</p>
     </div>
   `;
@@ -379,11 +429,12 @@ function renderMarkers() {
 }
 
 function updateStats(selectedSchools) {
+  const type = activeSchoolType();
   const choiceDistance = selectedSchools[selectedSchools.length - 1]?.distance;
   document.querySelector("#inRangeCount").textContent = Number.isFinite(choiceDistance)
     ? `${choiceDistance.toFixed(1)}km`
     : "-";
-  document.querySelector("#inRangeLabel").textContent = `近い順に${state.choiceCount}校`;
+  document.querySelector("#inRangeLabel").textContent = `近い順に${state.choiceCount}校の${type.label}`;
   updateCompareCards();
   renderDistanceChart();
 }
@@ -393,8 +444,9 @@ function updateList(selectedSchools) {
   list.innerHTML = "";
   document.querySelector("#listHint").textContent = `${state.choiceCount}校まで`;
   if (!selectedSchools.length) {
+    const type = activeSchoolType();
     const empty = document.createElement("li");
-    empty.innerHTML = "<strong>該当する高校がありません</strong><span>高校データを確認してください</span>";
+    empty.innerHTML = `<strong>該当する${type.label}がありません</strong><span>学校データを確認してください</span>`;
     list.appendChild(empty);
     return;
   }
@@ -410,6 +462,7 @@ function updateList(selectedSchools) {
 }
 
 function updateCompareCards() {
+  const type = activeSchoolType();
   const container = document.querySelector("#compareGrid");
   container.innerHTML = "";
   for (const [key, point] of comparisonEntries()) {
@@ -435,10 +488,11 @@ function updateCompareCards() {
     });
     container.appendChild(button);
   }
-  document.querySelector("#compareNote").textContent = `近い順に${state.choiceCount}校へ到達する距離を同じ条件で比較しています。`;
+  document.querySelector("#compareNote").textContent = `近い順に${state.choiceCount}校の${type.label}へ到達する距離を同じ条件で比較しています。`;
 }
 
 function renderDistanceChart() {
+  const type = activeSchoolType();
   const target = document.querySelector("#distanceChart");
   const width = 318;
   const height = 230;
@@ -460,7 +514,7 @@ function renderDistanceChart() {
   const yTicks = [0, Math.ceil(maxY / 2), maxY];
 
   const parts = [
-    `<svg viewBox="0 0 ${width} ${height}" width="100%" height="${height}" role="img" aria-label="高校順位別の距離">`,
+    `<svg viewBox="0 0 ${width} ${height}" width="100%" height="${height}" role="img" aria-label="${type.label}順位別の距離">`,
     `<rect x="0" y="0" width="${width}" height="${height}" fill="#ffffff"/>`,
   ];
 
@@ -494,7 +548,7 @@ function renderDistanceChart() {
     parts.push(`<text x="${legendX + 8}" y="15" class="chart-label">${item.point.shortLabel}</text>`);
     legendX += item.point.shortLabel.length > 2 ? 66 : 54;
   }
-  parts.push(`<text x="${left + plotW}" y="${height - 6}" text-anchor="end" class="chart-axis">高校順位</text>`);
+  parts.push(`<text x="${left + plotW}" y="${height - 6}" text-anchor="end" class="chart-axis">${type.label}順位</text>`);
   parts.push(`<text x="${left + 2}" y="${top + 10}" class="chart-axis">km</text>`);
   parts.push(`</svg>`);
   target.innerHTML = parts.join("");
@@ -502,6 +556,7 @@ function renderDistanceChart() {
 
 function render() {
   const point = activePoint();
+  updateActiveSchools();
   renderPointSwitch();
   document.querySelector("#pointDescription").textContent = point.description;
   document.querySelector("#showOutside").checked = state.showOutside;
@@ -514,10 +569,11 @@ function render() {
 }
 
 function showLoadError(message) {
+  const type = activeSchoolType();
   document.querySelector("#inRangeCount").textContent = "0";
   document.querySelector("#schoolList").innerHTML = `
     <li>
-      <strong>高校データを読み込めませんでした</strong>
+      <strong>${type.label}データを読み込めませんでした</strong>
       <span>${message}</span>
       <span>VS Code Live Server または http://127.0.0.1:8000/webmap/index.html から開いてください。</span>
     </li>
@@ -525,6 +581,15 @@ function showLoadError(message) {
 }
 
 function bindControls() {
+  document.querySelectorAll("[data-school-type]").forEach((button) => {
+    button.addEventListener("click", () => {
+      document.querySelectorAll("[data-school-type]").forEach((item) => item.classList.remove("active"));
+      button.classList.add("active");
+      state.schoolType = button.dataset.schoolType;
+      render();
+    });
+  });
+
   document.querySelectorAll("[data-choice-count]").forEach((button) => {
     button.addEventListener("click", () => {
       document.querySelectorAll("[data-choice-count]").forEach((item) => item.classList.remove("active"));

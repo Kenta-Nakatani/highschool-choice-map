@@ -15,6 +15,7 @@
   --teshio: #d98245;
   --tsukuba: #457b9d;
   --kashiwa: #8a5fbf;
+  --myoko: #c45f7f;
   --custom: #2f4858;
 }
 
@@ -143,12 +144,17 @@ button {
 }
 
 .point-switch,
+.school-type-switch,
 .choice-switch {
   display: grid;
   gap: 8px;
 }
 
 .point-switch {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.school-type-switch {
   grid-template-columns: repeat(2, 1fr);
 }
 
@@ -164,6 +170,7 @@ button {
 }
 
 .point-switch button,
+.school-type-switch button,
 .choice-switch button,
 .metric-switch button,
 .ghost {
@@ -176,6 +183,7 @@ button {
 }
 
 .point-switch button.active,
+.school-type-switch button.active,
 .choice-switch button.active,
 .metric-switch button.active {
   background: var(--green-700);
@@ -278,6 +286,10 @@ button {
 
 .compare-card[data-point="kashiwa"] {
   border-left-color: var(--kashiwa);
+}
+
+.compare-card[data-point="myoko"] {
+  border-left-color: var(--myoko);
 }
 
 .compare-card[data-point="custom"] {
